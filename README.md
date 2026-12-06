@@ -103,3 +103,28 @@ python scripts\export_s1_gee.py --project <gcp-project> --bbox 85.20 27.60 85.45
 python -m src.predict --ckpt runs\s1_unet_r34\best.pt --input ktm.tif --out ktm_flood.tif
 ```
 
+## Deployment (planned)
+
+| Part | Where | Notes |
+|---|---|---|
+| Web map UI | Vercel (free) | static / Next.js frontend |
+| Model API | Google Cloud Run or Hugging Face ZeroGPU | ONNX export, CPU or GPU inference |
+
+The model can't run on Vercel functions: the bundle limit is 500 MB and requests are capped at 4.5 MB.
+
+## Roadmap
+- [ ] Compare `s1` vs `s1s2` on the Bolivia split
+- [ ] Try other encoders (EfficientNet-B4, MiT-B2) and U-Net++ / DeepLabV3+
+- [ ] Pretrain on Sen1Floods11 weak labels, then fine-tune on hand labels
+- [ ] Separate new flood water from permanent water (JRC layer / Kuro Siwo pre-post)
+- [ ] Add DEM / HAND channel to cut radar-shadow false alarms in hilly Nepal
+- [ ] ONNX export + web demo
+- [ ] Flood *forecasting* from rainfall + river gauges, using these maps as labels
+
+## Security
+Credentials, tokens, datasets, imagery and model weights are excluded by `.gitignore`. Never commit Earth Engine / GCP service-account keys or `.env` files.
+
+## Credits
+- Sen1Floods11: Bonafilia et al., CVPR Workshops 2020
+- Kuro Siwo: Bountos et al., NeurIPS 2024 Datasets & Benchmarks
+- [segmentation_models.pytorch](https://github.com/qubvel-org/segmentation_models.pytorch)
