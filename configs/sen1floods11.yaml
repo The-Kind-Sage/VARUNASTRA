@@ -1,0 +1,24 @@
+# Flood segmentation on Sen1Floods11 (hand-labeled split)
+data:
+  root: data/sen1floods11/v1.1          # folder that contains data/ and splits/
+  modality: s1                          # s1 (radar, works through clouds) | s2 (optical) | s1s2 (both)
+  crop_size: 256                        # random crop from 512x512 chips during training
+  num_workers: 0                        # data is cached in RAM; keep 0 on Windows (each worker copies the cache)
+
+model:
+  arch: Unet                            # any segmentation_models_pytorch arch: Unet, UnetPlusPlus, DeepLabV3Plus, ...
+  encoder: resnet34
+  encoder_weights: imagenet             # set to null to train from scratch
+  num_classes: 2                        # 0 = not water, 1 = water/flood
+
+train:
+  epochs: 100
+  batch_size: 16
+  lr: 0.0005
+  weight_decay: 0.0001
+  water_class_weight: 3.0               # water is the minority class
+  dice_weight: 1.0
+  amp: true
+  patience: 20                          # early stopping on val water IoU
+  seed: 42
+  out_dir: runs/s1_unet_r34
