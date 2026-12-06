@@ -48,3 +48,46 @@ def sliding_predict(model, x, device, tile=512, overlap=128, batch=4):
             prob[i:i + tile, j:j + tile] += p * wgt
             count[i:i + tile, j:j + tile] += wgt
     return (prob / np.maximum(count, 1e-6))[:h, :w]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--ckpt", required=True)
+    ap.add_argument("--input", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--threshold", type=float, default=0.5)
+    ap.add_argument("--save_prob", action="store_true", help="also write a probability band")
+    a = ap.parse_args()
+
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model, cfg = load_checkpoint(a.ckpt, device)
+    modality = cfg["data"]["modality"]
+
+    with rasterio.open(a.input) as src:
+        img = src.read()
+        profile = src.profile
+    s1 = img[:2] if "s1" in modality else None
+    s2 = (img[2:15] if modality == "s1s2" else img[:13]) if "s2" in modality else None
+    x = prepare_input(s1, s2)
+    nodata = ~np.isfinite(img).all(0)
+
+    prob = sliding_predict(model, x, device)
+    mask = (prob >= a.threshold).astype(np.uint8)
+    mask[nodata] = 255
+
+    bands = [mask] + ([np.round(prob * 100).astype(np.uint8)] if a.save_prob else [])
+    profile.update(count=len(bands), dtype="uint8", nodata=255, compress="deflate")
+    with rasterio.open(a.out, "w", **profile) as dst:
+        for b, arr in enumerate(bands, 1):
+            dst.write(arr, b)
+    valid = mask != 255
+    px_km2 = abs(profile["transform"].a * profile["transform"].e) / 1e6
+    print(f"water pixels: {int((mask == 1).sum())} / {int(valid.sum())} "
+          f"({100 * (mask == 1).sum() / max(valid.sum(), 1):.1f}%)")
+    if profile.get("crs") and profile["crs"].is_projected:
+        print(f"water area: {(mask == 1).sum() * px_km2:.2f} km2")
+    print(f"saved -> {a.out}")
+
+
+if __name__ == "__main__":
+    main()
