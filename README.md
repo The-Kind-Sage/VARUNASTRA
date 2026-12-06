@@ -36,3 +36,70 @@ download → preprocess (clip/scale dB, mask no-data) → augment (crop, flips, 
 → evaluate on test + Bolivia → sliding-window inference → flood map GeoTIFF + km²
 ```
 
+## Project structure
+
+```
+VARUNASTRA/
+├── configs/sen1floods11.yaml        all hyperparameters
+├── flood_mapping_colab.ipynb        end-to-end notebook (Colab, local GPU)
+├── COLAB_LOCAL_RUNTIME.md           connect Colab to your own GPU
+├── scripts/
+│   ├── download_sen1floods11.py     dataset download over HTTPS (no gsutil)
+│   ├── download_sen1floods11.sh     same with gsutil
+│   └── export_s1_gee.py             get a fresh Sentinel-1 scene for any area
+├── src/
+│   ├── preprocess.py                band normalisation (train = inference)
+│   ├── io_utils.py                  GeoTIFF reading
+│   ├── data.py                      dataset, splits, augmentation
+│   ├── model.py                     U-Net builder + CE/Dice loss
+│   ├── metrics.py                   IoU, F1, precision, recall
+│   ├── train.py  evaluate.py  predict.py
+└── tests/test_data_and_metrics.py
+```
+
+## Setup
+
+Tested target: Windows 11, Python 3.12–3.14, NVIDIA RTX 50-series laptop GPU.
+
+```bat
+py -3.14 -m venv flood-env
+flood-env\Scripts\activate
+python -m pip install --upgrade pip
+python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+python -m pip install -r requirements.txt
+python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+```
+
+> RTX 50-series GPUs need the **CUDA 12.8 (cu128)** PyTorch build. Older builds fail with an `sm_120` / "no kernel image" error.
+
+## Get the data
+
+```bat
+python scripts\download_sen1floods11.py --dest data\sen1floods11
+:: radar only (smaller):
+python scripts\download_sen1floods11.py --dest data\sen1floods11 --modalities S1Hand LabelHand
+python tests\test_data_and_metrics.py
+```
+
+## Train, evaluate, predict
+
+```bat
+python -m src.train    --config configs\sen1floods11.yaml
+python -m src.evaluate --ckpt runs\s1_unet_r34\best.pt
+python -m src.predict  --ckpt runs\s1_unet_r34\best.pt --input scene.tif --out flood_map.tif --save_prob
+```
+
+The output GeoTIFF opens in QGIS. Band 1 is the mask (`1` water, `255` no data). Band 2 is the water probability in %.
+
+## Use it from Google Colab (with your own GPU)
+
+Open `flood_mapping_colab.ipynb` in Colab and connect to a **local runtime**. The notebook runs on your laptop's GPU, step by step from install to flood map. See [`COLAB_LOCAL_RUNTIME.md`](COLAB_LOCAL_RUNTIME.md).
+
+## Map a new flood
+
+```bat
+earthengine authenticate
+python scripts\export_s1_gee.py --project <gcp-project> --bbox 85.20 27.60 85.45 27.80 --start 2024-09-26 --end 2024-10-02 --name ktm
+python -m src.predict --ckpt runs\s1_unet_r34\best.pt --input ktm.tif --out ktm_flood.tif
+```
+
