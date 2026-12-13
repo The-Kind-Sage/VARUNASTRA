@@ -1,0 +1,4 @@
+﻿run,average_precision,iou_at_0.5,best_threshold,best_iou
+s1_unet_r34,0.8525,0.6683,0.541,0.6685
+s1s2_unet_r34,0.9607,0.8428,0.412,0.8438
+s1s2_unet_r34_odrop,0.9499,0.8255,0.618,0.8273

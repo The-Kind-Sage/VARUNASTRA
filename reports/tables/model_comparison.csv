@@ -1,0 +1,9 @@
+﻿split,run,water_iou,water_f1,precision,recall
+test,s1_unet_r34,0.6683,0.8012,0.8286,0.7755
+test,s1s2_unet_r34,0.8428,0.9147,0.9321,0.8978
+test,s1s2_unet_r34_odrop,0.8255,0.9044,0.8926,0.9165
+test,s1_unet_r34_p100,0.6837,0.8122,0.8228,0.8018
+bolivia,s1_unet_r34,0.6282,0.7717,0.784,0.7597
+bolivia,s1s2_unet_r34,0.7765,0.8742,0.9058,0.8447
+bolivia,s1s2_unet_r34_odrop,0.7533,0.8593,0.8291,0.8918
+bolivia,s1_unet_r34_p100,0.6274,0.771,0.7696,0.7724

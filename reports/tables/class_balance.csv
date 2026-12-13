@@ -1,0 +1,5 @@
+﻿split,water_px,not_water_px,nodata_px,water_pct,not_water_pct,nodata_pct,water_pct_of_labelled
+train,5447035,51856372,8756881,8.25,78.5,13.26,9.51
+valid,2237605,18057120,3036091,9.59,77.4,13.01,11.03
+test,2566101,17951266,3075593,10.88,76.09,13.04,12.51
+bolivia,454864,2412951,1064345,11.57,61.36,27.07,15.86
