@@ -1,0 +1,25 @@
+# Same as sen1floods11.yaml but without early stopping (full 100-epoch cosine schedule).
+# Relative paths are resolved against the project root (the folder containing src/).
+data:
+  root: data/sen1floods11/v1.1   # contains data/flood_events/... and splits/...
+  modality: s1                   # s1 (radar, sees through clouds) | s2 (optical) | s1s2 (both, 15 channels)
+  crop_size: 256                 # random crop from the 512x512 chips during training
+  num_workers: 0                 # keep 0 on Windows: spawn would copy the RAM chip cache into every worker
+
+model:
+  arch: Unet                     # any segmentation_models_pytorch architecture
+  encoder: resnet34
+  encoder_weights: imagenet      # null = train from scratch
+  num_classes: 2                 # 0 not water, 1 water
+
+train:
+  epochs: 100
+  batch_size: 16
+  lr: 0.0005
+  weight_decay: 0.0001
+  water_class_weight: 3.0        # CE weight for the (minority) water class
+  dice_weight: 1.0               # loss = CE + dice_weight * soft Dice(water)
+  amp: true                      # mixed precision on CUDA
+  patience: 100                  # = epochs: no early stop, run the full cosine schedule
+  seed: 42
+  out_dir: runs/s1_unet_r34_p100
