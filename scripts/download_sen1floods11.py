@@ -1,76 +1,115 @@
-"""Download the hand-labeled Sen1Floods11 subset over plain HTTPS (no gsutil / Cloud SDK needed).
-Works on Windows, Linux and macOS. Re-running skips files that are already complete.
+"""Download the Sen1Floods11 v1.1 hand-labeled subset over plain HTTPS (no gsutil needed).
 
-    python scripts/download_sen1floods11.py --dest data/sen1floods11
-    python scripts/download_sen1floods11.py --dest data/sen1floods11 --modalities S1Hand LabelHand   # radar only, smaller
+Lists objects with the public GCS JSON API and fetches them from storage.googleapis.com.
+Parallel, resumable (files whose size already matches are skipped), retried, and atomic
+(each file is written to ``<name>.part`` and renamed when complete).
+
+Usage (from the project root):
+    python scripts/download_sen1floods11.py                         # S1Hand S2Hand LabelHand + splits
+    python scripts/download_sen1floods11.py --modalities S1Hand LabelHand
 """
+from __future__ import annotations
+
 import argparse
 import json
 import os
+import sys
+import time
 import urllib.parse
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
 
 BUCKET = "sen1floods11"
-LIST_URL = "https://storage.googleapis.com/storage/v1/b/{b}/o?prefix={p}&fields=items(name,size),nextPageToken{t}"
-FILE_URL = "https://storage.googleapis.com/{b}/{name}"
-HAND = "v1.1/data/flood_events/HandLabeled/"
-SPLITS = "v1.1/splits/flood_handlabeled/"
+LIST_URL = f"https://storage.googleapis.com/storage/v1/b/{BUCKET}/o"
+FILE_URL = f"https://storage.googleapis.com/{BUCKET}/"
+HANDLABELED = "v1.1/data/flood_events/HandLabeled/"
+SPLITS_PREFIX = "v1.1/splits/flood_handlabeled/"
+MODALITIES = ("S1Hand", "S2Hand", "LabelHand")
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+USER_AGENT = "sen1floods11-downloader/1.0"
 
 
-def list_objects(prefix):
-    out, token = [], None
+def _get(url: str, timeout: float = 60.0):
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    return urllib.request.urlopen(req, timeout=timeout)
+
+
+def list_objects(prefix: str) -> list[tuple[str, int]]:
+    """Return [(object_name, size_bytes)] under ``prefix``, following nextPageToken."""
+    objects, token = [], None
     while True:
-        t = f"&pageToken={urllib.parse.quote(token)}" if token else ""
-        url = LIST_URL.format(b=BUCKET, p=urllib.parse.quote(prefix, safe=""), t=t)
-        with urllib.request.urlopen(url, timeout=60) as r:
+        params = {"prefix": prefix, "fields": "items(name,size),nextPageToken", "maxResults": "1000"}
+        if token:
+            params["pageToken"] = token
+        with _get(f"{LIST_URL}?{urllib.parse.urlencode(params)}") as r:
             page = json.load(r)
-        out += [(o["name"], int(o["size"])) for o in page.get("items", []) if not o["name"].endswith("/")]
+        for item in page.get("items", []):
+            if not item["name"].endswith("/"):  # skip "folder" placeholder objects
+                objects.append((item["name"], int(item["size"])))
         token = page.get("nextPageToken")
         if not token:
-            return out
+            return objects
 
 
-def fetch(name, size, dest_root):
-    rel = name[len("v1.1/"):]
-    path = os.path.join(dest_root, "v1.1", *rel.split("/"))
-    if os.path.exists(path) and os.path.getsize(path) == size:
-        return 0
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".part"
-    url = FILE_URL.format(b=BUCKET, name=urllib.parse.quote(name))
-    for attempt in range(3):
+def download_one(name: str, size: int, out_root: Path, retries: int) -> str:
+    """Download one object. Returns 'skipped' or 'downloaded'; raises after ``retries`` failures."""
+    dest = out_root / Path(*name.split("/"))
+    if dest.exists() and dest.stat().st_size == size:
+        return "skipped"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    part = dest.with_name(dest.name + ".part")
+    url = FILE_URL + urllib.parse.quote(name, safe="/")
+    for attempt in range(1, retries + 1):
         try:
-            urllib.request.urlretrieve(url, tmp)
-            os.replace(tmp, path)
-            return size
-        except Exception as e:  # network hiccup: retry
-            if attempt == 2:
-                raise RuntimeError(f"failed {name}: {e}")
+            with _get(url, timeout=120) as r, open(part, "wb") as f:
+                while chunk := r.read(1 << 20):
+                    f.write(chunk)
+            got = part.stat().st_size
+            if got != size:
+                raise IOError(f"size mismatch: got {got}, expected {size}")
+            os.replace(part, dest)
+            return "downloaded"
+        except Exception as e:  # network hiccup, truncated read, ...
+            if attempt == retries:
+                part.unlink(missing_ok=True)
+                raise RuntimeError(f"{name}: failed after {retries} attempts ({e})") from e
+            time.sleep(min(2 ** attempt, 30))
+    raise AssertionError("unreachable")
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--dest", default="data/sen1floods11")
-    ap.add_argument("--modalities", nargs="+", default=["S1Hand", "S2Hand", "LabelHand"],
-                    help="sub-folders of HandLabeled to fetch")
-    ap.add_argument("--workers", type=int, default=16)
-    a = ap.parse_args()
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--out", type=Path, default=PROJECT_ROOT / "data" / "sen1floods11",
+                   help="local root; bucket paths (v1.1/...) are mirrored below it")
+    p.add_argument("--modalities", nargs="+", default=list(MODALITIES), choices=MODALITIES)
+    p.add_argument("--workers", type=int, default=8)
+    p.add_argument("--retries", type=int, default=5)
+    args = p.parse_args(argv)
 
-    objs = list_objects(SPLITS)
-    for m in a.modalities:
-        objs += list_objects(HAND + m + "/")
-    total = sum(s for _, s in objs)
-    print(f"{len(objs)} files, {total / 1e9:.2f} GB -> {os.path.abspath(a.dest)}")
+    prefixes = [SPLITS_PREFIX] + [f"{HANDLABELED}{m}/" for m in args.modalities]
+    todo: list[tuple[str, int]] = []
+    for prefix in prefixes:
+        objs = list_objects(prefix)
+        print(f"{prefix}: {len(objs)} files, {sum(s for _, s in objs) / 1e6:.0f} MB", flush=True)
+        todo += objs
 
-    done = 0
-    with ThreadPoolExecutor(a.workers) as ex:
-        for i, n in enumerate(ex.map(lambda o: fetch(o[0], o[1], a.dest), objs), 1):
-            done += n or 0
-            if i % 100 == 0 or i == len(objs):
-                print(f"  {i}/{len(objs)} files checked, {done / 1e6:.0f} MB downloaded")
-    print("done")
+    counts = {"downloaded": 0, "skipped": 0, "failed": 0}
+    t0 = time.time()
+    with ThreadPoolExecutor(max_workers=args.workers) as pool:
+        futures = {pool.submit(download_one, n, s, args.out, args.retries): n for n, s in todo}
+        for i, fut in enumerate(as_completed(futures), 1):
+            try:
+                counts[fut.result()] += 1
+            except Exception as e:
+                counts["failed"] += 1
+                print(f"ERROR {e}", file=sys.stderr, flush=True)
+            if i % 50 == 0 or i == len(todo):
+                print(f"[{i}/{len(todo)}] {counts}  {time.time() - t0:.0f}s", flush=True)
+
+    print(f"Done -> {args.out.resolve()}  {counts}")
+    return 1 if counts["failed"] else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
