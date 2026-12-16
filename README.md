@@ -203,3 +203,16 @@ Never commit Earth Engine / GCP service-account keys.
 - Sen1Floods11: Bonafilia et al., CVPR Workshops 2020
 - Kuro Siwo: Bountos et al., NeurIPS 2024 Datasets & Benchmarks
 - [segmentation_models.pytorch](https://github.com/qubvel-org/segmentation_models.pytorch)
+
+---
+
+## Run it online (Streamlit Community Cloud)
+
+The `streamlit_cloud/` folder is a ready-made entry point for [Streamlit Community Cloud](https://share.streamlit.io),
+which hosts the dashboard for free on CPU:
+
+1. Sign in at share.streamlit.io with GitHub and click **Create app**.
+2. Repository: this repo. Branch: the one that contains `streamlit_cloud/`. Main file path: `streamlit_cloud/streamlit_app.py`.
+3. Deploy. Streamlit installs the CPU-only packages from `streamlit_cloud/requirements.txt`; the first start takes a few minutes.
+
+Local setup is unchanged: the root `requirements.txt` still targets a CUDA GPU.

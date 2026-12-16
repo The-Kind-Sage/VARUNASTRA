@@ -1,0 +1,11 @@
+# CPU-only build for Streamlit Community Cloud (no GPU there, and it keeps the install small).
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch
+torchvision
+segmentation-models-pytorch>=0.3.3
+rasterio>=1.4
+tifffile>=2024.1.1
+numpy>=1.26
+pyyaml>=6.0
+matplotlib>=3.8
+streamlit>=1.40
