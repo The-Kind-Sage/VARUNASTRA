@@ -2,6 +2,8 @@
 
 **Flood mapping from satellite imagery with deep learning.** Varunastra: the weapon of Varuna, Vedic god of the waters.
 
+> **Live app:** https://varunastra.streamlit.app/ · **Project write-up:** https://rohitchand.me/work/varunastra/ · **Portfolio:** https://rohitchand.me — by [Rohit Chand](https://rohitchand.me)
+
 Semantic segmentation of flood water (water / not water) from **Sentinel-1 radar** (optionally plus
 **Sentinel-2 optical**) with a U-Net in PyTorch, trained on **Sen1Floods11**. It is built to run on
 Windows with an RTX 50-series GPU, from a script or from Colab connected to a local runtime.
