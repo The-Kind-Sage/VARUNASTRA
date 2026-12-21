@@ -205,3 +205,7 @@ Never commit Earth Engine / GCP service-account keys.
 - Sen1Floods11: Bonafilia et al., CVPR Workshops 2020
 - Kuro Siwo: Bountos et al., NeurIPS 2024 Datasets & Benchmarks
 - [segmentation_models.pytorch](https://github.com/qubvel-org/segmentation_models.pytorch)
+
+## License
+
+This project's code is released under the [MIT License](LICENSE). Datasets keep their own licences.
