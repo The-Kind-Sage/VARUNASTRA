@@ -1,4 +1,4 @@
-# VARUNASTRA
+# VARUNASTRA: flood mapping from Sentinel-1 radar and Sentinel-2 imagery
 
 **Flood mapping from satellite imagery with deep learning.** Varunastra: the weapon of Varuna, Vedic god of the waters.
 
